@@ -12,6 +12,7 @@
 #include "audio_eq.h"
 #include "audio_loudness.h"
 #include "latency_cal.h"
+#include "pin_config.h"
 #include "sound_engine.h"
 #include "cJSON.h"
 #include "esp_app_desc.h"
@@ -39,20 +40,76 @@ static esp_err_t pins_page_handler(httpd_req_t *req) {
   return web_serve_page(req, web_pins_start, web_pins_end);
 }
 
-/* ---- Pin definitions ----
+/* ---- Pin definitions and configuration ----
  *
- * The GPIOs this firmware is compiled for. All of them come from menuconfig
- * (Components -> AirPlay Surround and I2S Playout), so the page always shows
- * the pins of the running build. The page translates the names. */
+ * The GPIOs this speaker runs with: the menuconfig defaults, overridden by
+ * the map saved on this page (settings "pins", loaded by pin_config_init()).
+ * A change is saved to NVS and takes effect after a restart; the page says
+ * so. Only the functions built into this firmware and wired to a driver in
+ * pin_config are editable: I2S, the amplifier enable, the LED, the latency
+ * loopback and (when enabled) the sync pulse. The TAS5805M I2C pins and the
+ * playback buttons stay compile-time values of their driver. */
 static void pin_add(cJSON *pins, const char *id, const char *name, int gpio,
-                    const char *note) {
+                    int def, int saved, bool editable, bool allow_off,
+                    int min, int max, const char *note) {
   cJSON *o = cJSON_CreateObject();
   if (!o) return;
   cJSON_AddStringToObject(o, "id", id);
   cJSON_AddStringToObject(o, "name", name);
   cJSON_AddNumberToObject(o, "gpio", gpio);
+  cJSON_AddNumberToObject(o, "default", def);
+  cJSON_AddNumberToObject(o, "saved", saved);
+  cJSON_AddBoolToObject(o, "editable", editable);
+  cJSON_AddBoolToObject(o, "allow_off", allow_off);
+  cJSON_AddNumberToObject(o, "min", min);
+  cJSON_AddNumberToObject(o, "max", max);
   if (note && note[0]) cJSON_AddStringToObject(o, "note", note);
   cJSON_AddItemToArray(pins, o);
+}
+
+/* The ids the page may change, mapped to their setting field. */
+typedef struct {
+  const char *id;
+  pin_id_t pin;
+} pin_field_t;
+
+static const pin_field_t PIN_FIELDS[] = {
+    {"i2s_bclk", PIN_I2S_BCLK},
+    {"i2s_lrck", PIN_I2S_LRCK},
+    {"i2s_dout", PIN_I2S_DOUT},
+    {"i2s_mclk", PIN_I2S_MCLK},
+    {"amp_enable", PIN_AMP_ENABLE},
+    {"led", PIN_LED},
+    {"latency_adc", PIN_LATENCY_ADC},
+    {"sync_pulse", PIN_SYNC_PULSE},
+};
+
+static int pin_field_get(const settings_pins_t *p, pin_id_t id) {
+  switch (id) {
+    case PIN_I2S_BCLK: return p->i2s_bclk;
+    case PIN_I2S_LRCK: return p->i2s_lrck;
+    case PIN_I2S_DOUT: return p->i2s_dout;
+    case PIN_I2S_MCLK: return p->i2s_mclk;
+    case PIN_AMP_ENABLE: return p->amp_enable;
+    case PIN_LED: return p->led;
+    case PIN_LATENCY_ADC: return p->latency_adc;
+    case PIN_SYNC_PULSE: return p->sync_pulse;
+    default: return -1;
+  }
+}
+
+static void pin_field_set(settings_pins_t *p, pin_id_t id, int v) {
+  switch (id) {
+    case PIN_I2S_BCLK: p->i2s_bclk = (int8_t)v; break;
+    case PIN_I2S_LRCK: p->i2s_lrck = (int8_t)v; break;
+    case PIN_I2S_DOUT: p->i2s_dout = (int8_t)v; break;
+    case PIN_I2S_MCLK: p->i2s_mclk = (int8_t)v; break;
+    case PIN_AMP_ENABLE: p->amp_enable = (int8_t)v; break;
+    case PIN_LED: p->led = (int8_t)v; break;
+    case PIN_LATENCY_ADC: p->latency_adc = (int8_t)v; break;
+    case PIN_SYNC_PULSE: p->sync_pulse = (int8_t)v; break;
+    default: break;
+  }
 }
 
 static esp_err_t pins_get_handler(httpd_req_t *req) {
@@ -65,71 +122,113 @@ static esp_err_t pins_get_handler(httpd_req_t *req) {
   snprintf(version, sizeof(version), "%.*s",
            (int)strnlen(app->version, sizeof(app->version)), app->version);
   cJSON_AddStringToObject(r, "version", version);
+  cJSON_AddBoolToObject(r, "restart_required", pin_config_has_pending());
+
+  settings_pins_t def, saved, run;
+  settings_default_pins(&def);
+  settings_get_pins(&saved);
+  pin_config_get_all(&run);
+  char verr[96];
+  if (!pin_config_validate(&saved, verr, sizeof(verr))) saved = run;
+  const bool amp_high =
+#if defined(CONFIG_AIRPLAY_AMP_ACTIVE_HIGH) && CONFIG_AIRPLAY_AMP_ACTIVE_HIGH
+      true;
+#else
+      false;
+#endif
 
   cJSON *pins = cJSON_AddArrayToObject(r, "pins");
-  pin_add(pins, "i2s_bclk", "I2S BCLK (bit clock)", CONFIG_I2S_BCK_IO,
+  const int v_bclk = pin_config_get(PIN_I2S_BCLK);
+  const int v_lrck = pin_config_get(PIN_I2S_LRCK);
+  const int v_dout = pin_config_get(PIN_I2S_DOUT);
+  const int v_mclk = pin_config_get(PIN_I2S_MCLK);
+  pin_add(pins, "i2s_bclk", "I2S BCLK (bit clock)", v_bclk, def.i2s_bclk,
+          saved.i2s_bclk, true, false, 0, 48,
           "I2S output to the DAC or amplifier");
-  pin_add(pins, "i2s_lrck", "I2S LRCK / WS (word clock)", CONFIG_I2S_WS_IO,
+  pin_add(pins, "i2s_lrck", "I2S LRCK / WS (word clock)", v_lrck,
+          def.i2s_lrck, saved.i2s_lrck, true, false, 0, 48,
           "I2S output to the DAC or amplifier");
-  pin_add(pins, "i2s_dout", "I2S DATA OUT", CONFIG_I2S_DO_IO,
+  pin_add(pins, "i2s_dout", "I2S DATA OUT", v_dout, def.i2s_dout,
+          saved.i2s_dout, true, false, 0, 48,
           "I2S output to the DAC or amplifier");
-#if defined(CONFIG_I2S_SCK_IO) && CONFIG_I2S_SCK_IO >= 0
-  pin_add(pins, "i2s_mclk", "I2S MCLK (master clock)", CONFIG_I2S_SCK_IO,
-          "Master clock for a DAC that needs one");
-#endif
+  pin_add(pins, "i2s_mclk", "I2S MCLK (master clock)", v_mclk, def.i2s_mclk,
+          saved.i2s_mclk, true, true, -1, 48,
+          "Master clock for a DAC that needs one (-1 = not used)");
 #if defined(CONFIG_AIRPLAY_AMP_CONTROL) && CONFIG_AIRPLAY_AMP_CONTROL
-#if defined(CONFIG_AIRPLAY_AMP_ACTIVE_HIGH) && CONFIG_AIRPLAY_AMP_ACTIVE_HIGH
-  pin_add(pins, "amp_enable", "Amplifier enable / standby", CONFIG_AIRPLAY_AMP_GPIO,
-          "Active HIGH");
-#else
-  pin_add(pins, "amp_enable", "Amplifier enable / standby", CONFIG_AIRPLAY_AMP_GPIO,
-          "Active LOW");
-#endif
+  pin_add(pins, "amp_enable", "Amplifier enable / standby",
+          pin_config_get(PIN_AMP_ENABLE), def.amp_enable, saved.amp_enable,
+          true, false, 0, 48, amp_high ? "Active HIGH" : "Active LOW");
 #endif
 #if defined(CONFIG_ENABLE_RGB_AUDIO_LED) && CONFIG_ENABLE_RGB_AUDIO_LED
-  pin_add(pins, "led", "WS2812 RGB LED data", CONFIG_RGB_AUDIO_LED_GPIO,
-          "WS2812 data input");
+  pin_add(pins, "led", "WS2812 RGB LED data", pin_config_get(PIN_LED),
+          def.led, saved.led, true, false, 0, 48, "WS2812 data input");
 #endif
 #if defined(CONFIG_AIRPLAY_LATENCY_CAL) && CONFIG_AIRPLAY_LATENCY_CAL
-  pin_add(pins, "latency_adc", "Output latency loopback (ADC)", CONFIG_AIRPLAY_LATENCY_CAL_GPIO,
+  pin_add(pins, "latency_adc", "Output latency loopback (ADC)",
+          pin_config_get(PIN_LATENCY_ADC), def.latency_adc, saved.latency_adc,
+          true, false, 1, 10,
           "DAC/DSP line output through a capacitor and bias divider");
 #endif
 #if defined(CONFIG_AIRPLAY_SURROUND_SYNC_PULSE) && CONFIG_AIRPLAY_SURROUND_SYNC_PULSE
-  pin_add(pins, "sync_pulse", "Sync test pulse", CONFIG_AIRPLAY_SURROUND_SYNC_PULSE_GPIO,
+  pin_add(pins, "sync_pulse", "Sync test pulse", pin_config_get(PIN_SYNC_PULSE),
+          def.sync_pulse, saved.sync_pulse, true, false, 0, 48,
           "One pulse at every whole second of the sender's clock");
 #endif
 #if defined(CONFIG_SPK_AMP_TAS5805M) && CONFIG_SPK_AMP_TAS5805M
   pin_add(pins, "tas_sda", "TAS5805M I2C SDA", CONFIG_SPK_TAS5805M_SDA_GPIO,
-          "I2C to the TAS5805M");
+          CONFIG_SPK_TAS5805M_SDA_GPIO, CONFIG_SPK_TAS5805M_SDA_GPIO, false,
+          false, 0, 48, "I2C to the TAS5805M");
   pin_add(pins, "tas_scl", "TAS5805M I2C SCL", CONFIG_SPK_TAS5805M_SCL_GPIO,
-          "I2C to the TAS5805M");
+          CONFIG_SPK_TAS5805M_SCL_GPIO, CONFIG_SPK_TAS5805M_SCL_GPIO, false,
+          false, 0, 48, "I2C to the TAS5805M");
 #if defined(CONFIG_SPK_TAS5805M_FAULT_GPIO) && CONFIG_SPK_TAS5805M_FAULT_GPIO >= 0
   pin_add(pins, "tas_fault", "TAS5805M ADR/FAULT", CONFIG_SPK_TAS5805M_FAULT_GPIO,
-          "Fault output of the TAS5805M");
+          CONFIG_SPK_TAS5805M_FAULT_GPIO, CONFIG_SPK_TAS5805M_FAULT_GPIO, false,
+          false, 0, 48, "Fault output of the TAS5805M");
 #endif
 #endif
 #if defined(CONFIG_AIRPLAY_HARDWARE_BUTTONS) && CONFIG_AIRPLAY_HARDWARE_BUTTONS
 #if defined(CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO) && CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO >= 0
   pin_add(pins, "btn_play_pause", "Play / pause button", CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO,
-          "Button to GND");
+          CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO, CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO,
+          false, false, 0, 48, "Button to GND");
 #endif
 #if defined(CONFIG_AIRPLAY_BUTTON_NEXT_GPIO) && CONFIG_AIRPLAY_BUTTON_NEXT_GPIO >= 0
   pin_add(pins, "btn_next", "Next button", CONFIG_AIRPLAY_BUTTON_NEXT_GPIO,
-          "Button to GND");
+          CONFIG_AIRPLAY_BUTTON_NEXT_GPIO, CONFIG_AIRPLAY_BUTTON_NEXT_GPIO,
+          false, false, 0, 48, "Button to GND");
 #endif
 #if defined(CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO) && CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO >= 0
   pin_add(pins, "btn_previous", "Previous button", CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO,
-          "Button to GND");
+          CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO, CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO,
+          false, false, 0, 48, "Button to GND");
 #endif
 #if defined(CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO) && CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO >= 0
   pin_add(pins, "btn_volume_down", "Volume - button", CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO,
-          "Button to GND");
+          CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO, CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO,
+          false, false, 0, 48, "Button to GND");
 #endif
 #if defined(CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO) && CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO >= 0
   pin_add(pins, "btn_volume_up", "Volume + button", CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO,
-          "Button to GND");
+          CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO, CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO,
+          false, false, 0, 48, "Button to GND");
 #endif
 #endif
+
+  /* The GPIOs the page validates against (the same rule as the firmware):
+   * any free GPIO, or an ADC1 GPIO for the latency loopback. */
+  cJSON *valid = cJSON_AddArrayToObject(r, "valid");
+  if (valid) {
+    int list[49];
+    size_t n = pin_config_valid_gpios(list, 49);
+    for (size_t i = 0; i < n; i++) cJSON_AddItemToArray(valid, cJSON_CreateNumber(list[i]));
+  }
+  cJSON *adc = cJSON_AddArrayToObject(r, "adc_valid");
+  if (adc) {
+    int list[10];
+    size_t n = pin_config_adc_gpios(list, 10);
+    for (size_t i = 0; i < n; i++) cJSON_AddItemToArray(adc, cJSON_CreateNumber(list[i]));
+  }
 
   /* Pins the firmware itself uses or that the module does not bring out. */
   cJSON *reserved = cJSON_AddArrayToObject(r, "reserved");
@@ -151,6 +250,71 @@ static esp_err_t pins_get_handler(httpd_req_t *req) {
   return ESP_OK;
 }
 
+/* Saves a pin map (or restores the defaults) for the next start. The page
+ * sends {"pins": {"i2s_bclk": 5, ...}} or {"reset": true}. */
+static esp_err_t pins_post_handler(httpd_req_t *req) {
+  if (!web_admin_ok(req)) return ESP_OK;
+  char b[512];
+  if (web_recv_json(req, b, sizeof(b)) != ESP_OK) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid body");
+    return ESP_FAIL;
+  }
+  cJSON *j = cJSON_Parse(b);
+  cJSON *r = cJSON_CreateObject();
+  cJSON_AddBoolToObject(r, "success", false);
+  if (!j) {
+    cJSON_AddStringToObject(r, "error", "Invalid JSON");
+    web_send_json(req, r);
+    return ESP_OK;
+  }
+  cJSON *reset = cJSON_GetObjectItem(j, "reset");
+  esp_err_t e = ESP_ERR_INVALID_ARG;
+  char err[128] = "";
+  if (reset && cJSON_IsTrue(reset)) {
+    e = settings_clear_pins();
+    if (e != ESP_OK) snprintf(err, sizeof(err), "%s", esp_err_to_name(e));
+  } else {
+    cJSON *jp = cJSON_GetObjectItem(j, "pins");
+    if (!jp || !cJSON_IsObject(jp)) {
+      snprintf(err, sizeof(err), "Missing pins");
+    } else {
+      settings_pins_t p;
+      pin_config_get_all(&p);
+      bool ok = true;
+      for (size_t i = 0; i < sizeof(PIN_FIELDS) / sizeof(PIN_FIELDS[0]); i++) {
+        const pin_id_t id = PIN_FIELDS[i].pin;
+        if (!pin_config_editable(id)) continue;
+        cJSON *v = cJSON_GetObjectItem(jp, PIN_FIELDS[i].id);
+        if (!v) continue; /* not sent: keep what is running */
+        if (!cJSON_IsNumber(v)) {
+          snprintf(err, sizeof(err), "%s must be a number", PIN_FIELDS[i].id);
+          ok = false;
+          break;
+        }
+        long g = 0;
+        if (!web_json_int(v, 1.0, -1, 48, &g)) {
+          snprintf(err, sizeof(err), "GPIO for %s is out of range", PIN_FIELDS[i].id);
+          ok = false;
+          break;
+        }
+        pin_field_set(&p, id, (int)g);
+      }
+      if (ok && !pin_config_validate(&p, err, sizeof(err))) ok = false;
+      if (ok) {
+        e = settings_set_pins(&p);
+        if (e != ESP_OK) snprintf(err, sizeof(err), "%s", esp_err_to_name(e));
+      }
+    }
+  }
+  cJSON_Delete(j);
+  const bool ok = (e == ESP_OK);
+  cJSON_ReplaceItemInObject(r, "success", cJSON_CreateBool(ok));
+  cJSON_AddBoolToObject(r, "restart_required", pin_config_has_pending());
+  if (!ok) cJSON_AddStringToObject(r, "error", err[0] ? err : "Save failed");
+  web_send_json(req, r);
+  return ESP_OK;
+}
+
 /* ---- Output latency (manual value + optional wired measurement) ---- */
 /* ---- Output latency (manual value + optional wired measurement) ---- */
 #ifndef CONFIG_AIRPLAY_OUTPUT_LATENCY_US
@@ -161,7 +325,7 @@ static void add_latency_state(cJSON *r) {
   cJSON_AddNumberToObject(r, "default_us", CONFIG_AIRPLAY_OUTPUT_LATENCY_US);
 #if CONFIG_AIRPLAY_LATENCY_CAL
   cJSON_AddBoolToObject(r, "measure_available", true);
-  cJSON_AddNumberToObject(r, "measure_gpio", CONFIG_AIRPLAY_LATENCY_CAL_GPIO);
+  cJSON_AddNumberToObject(r, "measure_gpio", pin_config_get(PIN_LATENCY_ADC));
   int32_t chirp_db = LATENCY_CAL_LEVEL_DEFAULT_DB;
   (void)settings_get_latency_chirp_db(&chirp_db, LATENCY_CAL_LEVEL_DEFAULT_DB);
   cJSON_AddNumberToObject(r, "chirp_db", chirp_db);
@@ -688,6 +852,7 @@ void web_role_register(httpd_handle_t server) {
   REG("/eq", HTTP_GET, eq_page_handler);
   REG("/pins", HTTP_GET, pins_page_handler);
   REG("/api/pins", HTTP_GET, pins_get_handler);
+  REG("/api/pins", HTTP_POST, pins_post_handler);
   REG("/api/eq", HTTP_GET, eq_get_handler);
   REG("/api/eq", HTTP_POST, eq_post_handler);
   REG("/api/audio/mute", HTTP_POST, output_mute_post_handler);

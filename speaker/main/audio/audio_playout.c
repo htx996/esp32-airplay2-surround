@@ -1,4 +1,5 @@
 #include "audio_playout.h"
+#include "pin_config.h"
 #include "sdkconfig.h"
 
 #include <stddef.h>
@@ -286,10 +287,12 @@ static esp_err_t audio_playout_init_current_core(void) {
       .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_SLOT_DATA_WIDTH,
                                                       I2S_SLOT_MODE_STEREO),
       .gpio_cfg = {
-          .mclk = CONFIG_I2S_SCK_IO,
-          .bclk = CONFIG_I2S_BCK_IO,
-          .ws = CONFIG_I2S_WS_IO,
-          .dout = CONFIG_I2S_DO_IO,
+          /* The GPIOs saved on the Pin Definitions page (pin_config),
+           * or the menuconfig defaults. */
+          .mclk = pin_config_get(PIN_I2S_MCLK),
+          .bclk = pin_config_get(PIN_I2S_BCLK),
+          .ws = pin_config_get(PIN_I2S_LRCK),
+          .dout = pin_config_get(PIN_I2S_DOUT),
           .din = I2S_GPIO_UNUSED,
       },
   };

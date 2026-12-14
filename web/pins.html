@@ -21,35 +21,54 @@ a{color:var(--accent);text-decoration:none}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1.2px;text-align:left;font-weight:600;padding:0 10px 8px 0;white-space:nowrap}
 td{padding:10px 10px 10px 0;border-top:1px solid var(--line);vertical-align:top;line-height:1.45}
-td.gpio{white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+td.gpio{white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:13px;width:110px}
 td.gpio b{display:inline-block;min-width:34px;padding:2px 8px;border-radius:8px;background:var(--panel2);border:1px solid var(--line2);color:#c4b2ff;text-align:center;font-weight:600}
-td.note{color:var(--muted);font-size:13px;width:46%}
+.pin-in{width:76px;padding:7px 8px;border-radius:8px;border:1px solid var(--line2);background:#0a0a0b;color:var(--text);font:600 13px ui-monospace,Menlo,monospace;text-align:center}
+.pin-in:focus{outline:none;border-color:var(--accent)}
+.pin-in:disabled{opacity:.45}
+.pin-in.bad{border-color:#ff6b6b;background:rgba(255,69,58,.12)}
+td.note{color:var(--muted);font-size:13px}
+td.note .def{display:block;color:#77777f;font-size:11px;margin-top:2px}
 td.fn{font-weight:500}
-tr.opt td{opacity:.75}
 .hint{color:var(--muted);font-size:13px;line-height:1.7}
 .hint b{color:var(--text);font-weight:500}
 .hint+.hint{margin-top:10px}
 .msg{font-size:13px;color:var(--muted);margin-top:12px}
-.msg.err{color:#ff8a80}
+.msg.ok{color:#7ee2a0}.msg.err{color:#ff8a80}.msg.info{color:#c4b2ff}
 .empty{color:var(--muted);font-size:13px;padding:8px 0}
 .foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
-.btn{display:inline-block;padding:9px 20px;border-radius:999px;border:1px solid var(--line2);color:var(--text);font-size:13px;font-weight:600}
+.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.btn{display:inline-block;padding:9px 20px;border-radius:999px;border:1px solid var(--line2);color:var(--text);font-size:13px;font-weight:600;background:transparent;font-family:inherit;cursor:pointer}
 .btn.primary{background:#fff;color:#000;border-color:#fff}
-@media(max-width:560px){.header h1{font-size:26px}td.note{width:auto;font-size:12px}table{font-size:13px}}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.danger{color:#ff8a80;border-color:rgba(255,69,58,.5)}
+.pending{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-color:rgba(245,165,36,.55);background:rgba(245,165,36,.08)}
+.pending[hidden]{display:none}
+.pending p{font-size:13px;color:#f7c46c;margin-right:auto}
+@media(max-width:560px){.header h1{font-size:26px}td.note{font-size:12px}table{font-size:13px}td.gpio{width:92px}.pin-in{width:64px}}
 </style></head><body><div class='wrap'>
 <div class='header'>
  <div class='kick'><svg viewBox='0 0 24 24' width='18' height='18' aria-hidden='true' style='stroke:var(--accent);fill:none;stroke-width:2;stroke-linecap:round'><path d='M4 7h16M4 12h16M4 17h10'/></svg>AirPlay Surround <a href='/'>&larr; Back</a></div>
  <h1>Pin Definitions</h1>
  <div class='bar'></div>
- <p>GPIO assignments of this speaker's firmware. They come from menuconfig, so this page always shows the pins of the running build.</p>
+ <p>GPIO assignments of this speaker's firmware. Change a pin here, save, and restart the speaker to apply it.</p>
  <div class='meta'><span class='chip'>Chip <b id='pin-chip'>&mdash;</b></span><span class='chip'>Firmware <b id='pin-version'>&mdash;</b></span></div>
 </div>
+<div class='card pending' id='pending' hidden>
+ <p>Changes take effect after a restart.</p>
+ <button class='btn primary' id='reboot' type='button'>Restart Device</button>
+</div>
 <div class='card'>
- <h2>Pins in use</h2>
+ <h2>Pin configuration</h2>
  <table>
   <thead><tr><th>Function</th><th>GPIO</th><th>Notes</th></tr></thead>
   <tbody id='pin-rows'><tr><td colspan='3' class='empty'>Loading...</td></tr></tbody>
  </table>
+ <div class='actions'>
+  <button class='btn primary' id='save' type='button' disabled>Save</button>
+  <button class='btn' id='defaults' type='button' disabled>Restore defaults</button>
+  <span class='msg' id='pin-msg' role='status' aria-live='polite'></span>
+ </div>
 </div>
 <div class='card'>
  <h2>Reserved pins</h2>
@@ -61,39 +80,106 @@ tr.opt td{opacity:.75}
 </div>
 <div class='card' id='pins-help'>
  <h2>Changing a pin</h2>
- <p class='hint'>The pins are <b>compiled into the firmware</b>. To change one, open <b>menuconfig</b> in the <b>speaker</b> folder (for example <b>I2S Playout</b> for BCLK / LRCK / DATA, <b>Amplifier Power Control</b> for the amplifier enable, <b>RGB Audio/VU LED</b> for the LED), build the speaker firmware and flash it. A speaker with other pins then needs its own firmware, so update it on its own page.</p>
- <p class='hint'>The defaults above are the wiring in <b>docs/hardware.md</b>: I2S 5 / 6 / 4, amplifier enable 1, WS2812 LED 38 and the latency loopback 7. Every ESP32-S3 N16R8 speaker built from the same configuration uses the same pins.</p>
- <p class='hint'>I2S BCLK / LRCK / DATA go to the DAC or the I2S amplifier. The amplifier enable pin switches the amplifier on while audio plays and off after the configured delay. The loopback input measures the DAC's output latency with a wire, and the WS2812 pin drives the RGB status LED.</p>
+ <p class='hint'>These pins are saved on the speaker (in NVS). Change a value above, press <b>Save</b> and restart the speaker to apply it. <b>Restore defaults</b> goes back to the build's menuconfig values. A wrong pin can stop the audio, the amplifier or the LED: check the wiring in <b>docs/hardware.md</b> before you change one.</p>
+ <p class='hint'>Defaults: I2S 5 / 6 / 4, amplifier enable 1, WS2812 LED 38, latency loopback 7, MCLK not used (-1). The latency loopback must be an ADC1 pin (1-10; GPIO 3 is a strapping pin), and a GPIO can only belong to one function.</p>
+ <p class='hint'>The amplifier enable, LED and latency loopback are built into this firmware. Features switched off in menuconfig (TAS5805M I2C, playback buttons, sync test pulse) are not shown here; enable them in menuconfig and rebuild the speaker firmware.</p>
  <div class='foot'><a class='btn' href='/eq'>Audio EQ</a><a class='btn' href='/'>Settings</a></div>
 </div>
-<div id='pin-msg' class='msg' role='status' aria-live='polite'></div>
 </div>
 <script>
+var PINS=null, VALID={}, ADCVALID={};
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-function rows(list,empty){
- var out='';
- (list||[]).forEach(function(p){
-  var pin=p.gpio!=null?p.gpio:(p.pins||'-');
-  out+="<tr><td class='fn'>"+esc(p.name)+"</td><td class='gpio'><b>"+esc(pin)+"</b></td><td class='note'>"+esc(p.note||'')+"</td></tr>";
+function msg(text,kind){var m=document.getElementById('pin-msg');m.className='msg'+(kind?' '+kind:'');m.textContent=text||'';}
+function showPending(on){document.getElementById('pending').hidden=!on;document.getElementById('reboot').disabled=!on;}
+function defaultText(v){return v<0?'-1':String(v);}
+function render(d){
+ PINS=d;VALID={};ADCVALID={};
+ (d.valid||[]).forEach(function(v){VALID[v]=1;});(d.adc_valid||[]).forEach(function(v){ADCVALID[v]=1;});
+ document.getElementById('pin-chip').textContent=d.chip||'-';
+ document.getElementById('pin-version').textContent=d.version||'-';
+ var html='';
+ (d.pins||[]).forEach(function(p){
+  var val=p.saved!=null?p.saved:p.gpio;
+  var ctl;
+  if(p.editable){
+   ctl="<input type='number' class='pin-in' data-id='"+esc(p.id)+"' min='"+p.min+"' max='"+p.max+"' step='1' value='"+esc(val)+"' inputmode='numeric' aria-label='"+esc(p.name)+"'>";
+  }else ctl="<b>"+esc(p.gpio)+"</b>";
+  html+="<tr><td class='fn'>"+esc(p.name)+"</td><td class='gpio'>"+ctl+"</td><td class='note'>"+esc(p.note||'')+"<span class='def'>Default "+esc(defaultText(p.default))+"</span></td></tr>";
  });
- return out||"<tr><td colspan='3' class='empty'>"+empty+"</td></tr>";
+ document.getElementById('pin-rows').innerHTML=html||"<tr><td colspan='3' class='empty'>No pins configured</td></tr>";
+ document.getElementById('pin-reserved').innerHTML=(d.reserved||[]).map(function(p){
+  return "<tr><td class='fn'>"+esc(p.name)+"</td><td class='gpio'><b>"+esc(p.pins||'-')+"</b></td><td class='note'></td></tr>";
+ }).join('')||"<tr><td colspan='3' class='empty'>-</td></tr>";
+ document.getElementById('save').disabled=!(d.pins||[]).some(function(p){return p.editable;});
+ document.getElementById('defaults').disabled=!(d.pins||[]).some(function(p){return p.editable;});
+ showPending(!!d.restart_required);
+ msg('');
 }
-async function load(){
- var msg=document.getElementById('pin-msg');
+function clearBad(){document.querySelectorAll('.pin-in.bad').forEach(function(x){x.classList.remove('bad');});}
+function readInputs(){
+ var pins=PINS.pins||[], vals={}, seen={};
+ clearBad();
+ for(var i=0;i<pins.length;i++){
+  var p=pins[i]; if(!p.editable)continue;
+  var input=document.querySelector(".pin-in[data-id='"+p.id+"']"); if(!input)continue;
+  var raw=input.value.trim();
+  if(raw===''){input.classList.add('bad');return {error:'Enter a GPIO number.'};}
+  if(!/^-?\d+$/.test(raw)){input.classList.add('bad');return {error:'Enter a GPIO number.'};}
+  var v=parseInt(raw,10);
+  if(v===-1&&p.allow_off){vals[p.id]=-1;continue;}
+  var ok=p.id==='latency_adc'?!!ADCVALID[v]:!!VALID[v];
+  if(!ok){
+   input.classList.add('bad');
+   return {error:p.id==='latency_adc'?'The latency loopback must be ADC1 GPIO 1-10 (3 is reserved).':'That GPIO cannot be used: it is reserved or does not exist on the ESP32-S3.'};
+  }
+  if(seen[v]!==undefined){input.classList.add('bad');document.querySelector(".pin-in[data-id='"+seen[v]+"']").classList.add('bad');return {error:'Two functions cannot use the same GPIO.'};}
+  seen[v]=p.id;vals[p.id]=v;
+ }
+ return {vals:vals};
+}
+async function load(keepMsg){
  try{
   var r=await fetch('/api/pins',{cache:'no-store'});
   if(!r.ok)throw new Error('HTTP '+r.status);
   var d=await r.json();
   if(!d.success)throw new Error('API');
-  document.getElementById('pin-chip').textContent=d.chip||'-';
-  document.getElementById('pin-version').textContent=d.version||'-';
-  document.getElementById('pin-rows').innerHTML=rows(d.pins,'No pins configured');
-  document.getElementById('pin-reserved').innerHTML=rows(d.reserved,'-');
-  msg.className='msg';msg.textContent='';
+  render(d);
  }catch(e){
-  msg.className='msg err';
-  msg.textContent='Could not read the pin definitions from the speaker.';
+  msg('Could not read the pin definitions from the speaker.','err');
  }
 }
+async function save(){
+ var res=readInputs();
+ if(res.error){msg(res.error,'err');return;}
+ var b=document.getElementById('save');b.disabled=true;msg('Saving...','info');
+ try{
+  var r=await fetch('/api/pins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pins:res.vals})});
+  var d=await r.json();
+  if(!d.success)throw new Error(d.error||'Error');
+  msg('Saved. Restart the speaker to apply the new pins.','ok');
+  showPending(true);
+ }catch(e){msg(e.message||'Save failed. Check the values and try again.','err');}
+ finally{b.disabled=false;}
+}
+async function defaults(){
+ if(!confirm('Restore the default pins? They take effect after a restart.'))return;
+ var b=document.getElementById('defaults');b.disabled=true;msg('Restoring...','info');
+ try{
+  var r=await fetch('/api/pins',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reset:true})});
+  var d=await r.json();
+  if(!d.success)throw new Error(d.error||'Error');
+  await load();
+  msg('Restored the default pins. Restart the speaker to apply them.','ok');
+ }catch(e){msg(e.message||'Save failed. Check the values and try again.','err');}
+ finally{b.disabled=false;}
+}
+document.getElementById('save').onclick=save;
+document.getElementById('defaults').onclick=defaults;
+document.getElementById('reboot').onclick=async function(){
+ if(!confirm('Restart the device?'))return;
+ msg('Restarting...','info');
+ try{await fetch('/api/system/restart',{method:'POST'});}catch(e){}
+};
+document.getElementById('pin-rows').addEventListener('input',function(e){if(e.target.classList.contains('pin-in')){e.target.classList.remove('bad');msg('');}});
 load();
 </script></body></html>

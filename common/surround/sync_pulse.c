@@ -1,4 +1,5 @@
 #include "sync_pulse.h"
+#include "pin_config.h"
 
 #include "sdkconfig.h"
 
@@ -23,7 +24,9 @@ typedef ptp_clock_snapshot_t pulse_clock_t;
 
 static const char *TAG = "sync_pulse";
 
-#define PULSE_GPIO        CONFIG_AIRPLAY_SURROUND_SYNC_PULSE_GPIO
+/* The pulse GPIO: the saved pin from the Pin Definitions page, or the
+ * menuconfig default. Set in sync_pulse_start(), before the timer runs. */
+static int s_pulse_gpio = -1;
 #define PULSE_WIDTH_MS    10
 /* Re-read the clock this long before the edge and arm the timer then, so
  * the edge uses the estimate audio is using at that moment. */
@@ -40,7 +43,7 @@ static volatile int64_t s_fired_us;
  * inline register access, esp_timer_get_time is in IRAM). */
 static void IRAM_ATTR pulse_isr(void *arg) {
   (void)arg;
-  gpio_ll_set_level(&GPIO, PULSE_GPIO, 1);
+  gpio_ll_set_level(&GPIO, s_pulse_gpio, 1);
   s_fired_us = esp_timer_get_time();
   BaseType_t woken = pdFALSE;
   vTaskNotifyGiveFromISR(s_task, &woken);
@@ -120,7 +123,7 @@ static void pulse_task(void *arg) {
       continue;
     }
     vTaskDelay(pdMS_TO_TICKS(PULSE_WIDTH_MS));
-    gpio_set_level(PULSE_GPIO, 0);
+    gpio_set_level(s_pulse_gpio, 0);
 
     const int64_t late_us = s_fired_us - s_target_us;
     if (late_us > late_max_us) late_max_us = late_us;
@@ -137,7 +140,7 @@ static void pulse_task(void *arg) {
                "PULSE second %" PRIu64 " on GPIO %d | interrupt late avg %"
                PRId64 " us max %" PRId64 " us over %u | offset=%" PRId64
                " ns gm=%016" PRIx64 " locked=%d",
-               second, PULSE_GPIO, late_sum_us / (int64_t)PULSE_LOG_EVERY,
+               second, s_pulse_gpio, late_sum_us / (int64_t)PULSE_LOG_EVERY,
                late_max_us, PULSE_LOG_EVERY, offset_ns,
                ps.grandmaster_clock_id, locked);
       late_max_us = 0;
@@ -148,13 +151,18 @@ static void pulse_task(void *arg) {
 
 esp_err_t sync_pulse_start(void) {
   if (s_task) return ESP_OK;
+  s_pulse_gpio = pin_config_get(PIN_SYNC_PULSE);
+  if (s_pulse_gpio < 0) {
+    ESP_LOGE(TAG, "sync test pulse has no GPIO");
+    return ESP_ERR_INVALID_ARG;
+  }
   const gpio_config_t io = {
-      .pin_bit_mask = 1ULL << PULSE_GPIO,
+      .pin_bit_mask = 1ULL << s_pulse_gpio,
       .mode = GPIO_MODE_OUTPUT,
   };
   esp_err_t err = gpio_config(&io);
   if (err != ESP_OK) return err;
-  gpio_set_level(PULSE_GPIO, 0);
+  gpio_set_level(s_pulse_gpio, 0);
   const esp_timer_create_args_t args = {
       .callback = pulse_isr,
       .dispatch_method = ESP_TIMER_ISR,
@@ -167,7 +175,7 @@ esp_err_t sync_pulse_start(void) {
                               0) != pdPASS) {
     return ESP_ERR_NO_MEM;
   }
-  ESP_LOGW(TAG, "sync test pulse on GPIO %d at every sender second", PULSE_GPIO);
+  ESP_LOGW(TAG, "sync test pulse on GPIO %d at every sender second", s_pulse_gpio);
   return ESP_OK;
 }
 

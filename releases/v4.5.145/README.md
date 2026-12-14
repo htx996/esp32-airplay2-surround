@@ -64,17 +64,27 @@ OTA 只接受本项目对应角色的固件：Streamer 槽位不能放 Speaker �
 | userdata | 0x920000 | 6.875 MB | 预留（Room EQ 卡片等） |
 
 两个 OTA 槽各 3 MB：Streamer 应用约 2.65 MB，剩余约 16%；Speaker 应用约
-2.03 MB，剩余约 35%。合并后的完整烧录版中，应用位于 `0x20000`。
+2.04 MB，剩余约 35%。合并后的完整烧录版中，应用位于 `0x20000`。
 
-## 五、本版本新增
+## 五、本版本新增 / 修复
 
-- **简体中文 / English 双语网页**：所有页面（Streamer 与 Speaker）右下角都有
+- **简体中文 / English 双语网页**：所有页面（Streamer 与 Speaker）右上角都有
   语言切换开关，浏览器会记住选择；也支持 `?lang=zh` / `?lang=en` 临时指定。
   中文文本随固件一起编译，不依赖网络。
-- **Speaker 引脚定义页面**：`http://<speaker-ip>/pins`，从当前固件读取实际
-  GPIO（I2S、功放使能、LED、延迟回环、可选按键等），并列出应避免使用的引脚；
-  Speaker 设置页新增 **引脚定义** 入口。
+- **Speaker 引脚定义与自定义配置**：`http://<speaker-ip>/pins`，从当前固件读取
+  实际 GPIO（I2S BCLK/LRCK/DATA、MCLK、功放使能、LED、延迟回环，以及已启用的
+  可选引脚），并列出应避免使用的引脚。**现在可以直接在页面上修改引脚**：
+  - 修改 GPIO 后点 **保存**，配置写入音箱 NVS，点 **重启设备**（或断电重启）后生效；
+  - **恢复默认** 回到 menuconfig 默认值；
+  - 保存前会校验：Flash/PSRAM、USB、UART0、启动配置引脚和 22–25 不可用；
+    同一 GPIO 不能给两个功能；延迟回环必须是 ADC1 的 GPIO 1–10（3 除外）；
+  - 启动时若保存的配置失效（例如换固件后引脚不再适用），会自动回退到默认值；
+  - TAS5805M、播放按键、同步脉冲等 menuconfig 中未编译的功能仍不在本页显示。
+- Speaker 设置页新增 **引脚定义** 入口。
 - 其余功能与上游 v4.5.145 一致。
+
+> 本发布为修复版（同一版本号 v4.5.145，tag 仍为 `v4.5.145-zh.1`，资产已更新）：
+> 1) 修复“引脚定义”无法自定义配置；2) 中英文切换按钮移至页面右上角。
 
 ## 六、校验
 
@@ -84,10 +94,10 @@ shasum -a 256 -c SHA256SUMS.txt
 
 | 文件 | SHA-256 |
 |---|---|
-| speaker_full.bin | `2cd2f1b8fb60f204f3a0eb1984dccf9dfefc5d08a2742b2ec32aa8d421c19148` |
-| speaker_ota.bin | `9920fd45d9c67e0d8432ca3e2477d21a0dbd0f85067fd06f1085c1198e5e92e3` |
-| streamer_full.bin | `f85634b439366ea76184a2eb481c90355b61a9bdd8b2a8955e7229d87fe41d89` |
-| streamer_ota.bin | `d3817f74aa2e8927952150dcb270ac193067757b13cc93827d533022067f0df9` |
+| speaker_full.bin | `fe328dadfc1fd5bcae57bd2cedf374103fa79753077979456571b4d8eda7cdf3` |
+| speaker_ota.bin | `9bb7627752eeb2425a1894d28dc689372846d1681c87f9308133edb21311d3ac` |
+| streamer_full.bin | `87a57c38f29e8eebf94928574451f6f574100567e72727c7df781e63587557e7` |
+| streamer_ota.bin | `e49be0b5562638172ddc82c9088e2fd1236e4e22f53d6fd3fce7f83dc2f13e5e` |
 
 应用镜像信息（`esptool image-info`）：
 Streamer `project name: airplay-streamer_v4.5.145`，Speaker

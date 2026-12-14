@@ -42,6 +42,7 @@
 #define KEY_AMP_MOD "amp_mod"
 #define KEY_AMP_PVDD "amp_pvdd_mv"
 #define KEY_LAT_CHIRP "lat_chirp_db"
+#define KEY_PINS "pins"
 
 #define DEVICE_NAME_MAX 64
 
@@ -635,4 +636,67 @@ esp_err_t settings_get_latency_chirp_db(int32_t *db, int32_t fallback) {
 esp_err_t settings_set_latency_chirp_db(int32_t db) {
   static const char *const keys[] = {KEY_LAT_CHIRP};
   return write_i32("Latency chirp level", 1, keys, &db);
+}
+
+
+/* ---- Speaker pin configuration ---- */
+
+void settings_default_pins(settings_pins_t *pins) {
+  if (pins == NULL) return;
+  memset(pins, 0, sizeof(*pins));
+  pins->i2s_bclk = CONFIG_I2S_BCK_IO;
+  pins->i2s_lrck = CONFIG_I2S_WS_IO;
+  pins->i2s_dout = CONFIG_I2S_DO_IO;
+  pins->i2s_mclk = CONFIG_I2S_SCK_IO;
+#if defined(CONFIG_AIRPLAY_AMP_CONTROL) && CONFIG_AIRPLAY_AMP_CONTROL
+  pins->amp_enable = CONFIG_AIRPLAY_AMP_GPIO;
+#else
+  pins->amp_enable = -1;
+#endif
+#if defined(CONFIG_ENABLE_RGB_AUDIO_LED) && CONFIG_ENABLE_RGB_AUDIO_LED
+  pins->led = CONFIG_RGB_AUDIO_LED_GPIO;
+#else
+  pins->led = -1;
+#endif
+#if defined(CONFIG_AIRPLAY_LATENCY_CAL) && CONFIG_AIRPLAY_LATENCY_CAL
+  pins->latency_adc = CONFIG_AIRPLAY_LATENCY_CAL_GPIO;
+#else
+  pins->latency_adc = -1;
+#endif
+#if defined(CONFIG_AIRPLAY_SURROUND_SYNC_PULSE) && CONFIG_AIRPLAY_SURROUND_SYNC_PULSE
+  pins->sync_pulse = CONFIG_AIRPLAY_SURROUND_SYNC_PULSE_GPIO;
+#else
+  pins->sync_pulse = -1;
+#endif
+}
+
+esp_err_t settings_get_pins(settings_pins_t *pins) {
+  if (pins == NULL) return ESP_ERR_INVALID_ARG;
+  settings_default_pins(pins);
+  nvs_handle_t handle = 0;
+  if (open_read(&handle) != ESP_OK) return ESP_OK;
+  settings_pins_t stored;
+  size_t len = sizeof(stored);
+  esp_err_t err = nvs_get_blob(handle, KEY_PINS, &stored, &len);
+  nvs_close(handle);
+  if (err == ESP_OK && len == sizeof(stored)) *pins = stored;
+  return ESP_OK;
+}
+
+esp_err_t settings_set_pins(const settings_pins_t *pins) {
+  if (pins == NULL) return ESP_ERR_INVALID_ARG;
+  nvs_handle_t handle = 0;
+  esp_err_t err = open_write(&handle, "Pin configuration");
+  if (err != ESP_OK) return err;
+  err = nvs_set_blob(handle, KEY_PINS, pins, sizeof(*pins));
+  return finish_write(handle, err, "Pin configuration");
+}
+
+esp_err_t settings_clear_pins(void) {
+  nvs_handle_t handle = 0;
+  esp_err_t err = open_write(&handle, "Pin configuration");
+  if (err != ESP_OK) return err;
+  err = nvs_erase_key(handle, KEY_PINS);
+  if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+  return finish_write(handle, err, "Pin configuration");
 }

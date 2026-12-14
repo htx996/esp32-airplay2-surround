@@ -127,9 +127,13 @@ and the Streamer updates every speaker:
 | Sync test pulse | 3 |
 
 A speaker's web page has a **Pin Definitions** page (`http://<speaker-ip>/pins`)
-that shows the GPIOs of the firmware that is running, with the pins to avoid:
-after changing a pin in `menuconfig`, build and flash the speaker again and
-check it there.
+that shows the GPIOs of the firmware that is running, with the pins to avoid.
+The GPIOs wired in the firmware (I2S, amplifier enable, LED, latency loopback,
+an enabled sync pulse) can be changed there: the map is saved on the speaker
+and applied after a restart; **Restore defaults** returns to the `menuconfig`
+values. The table below is the default wiring. Features switched off in
+`menuconfig` (TAS5805M, playback buttons, sync test pulse) still need a new
+build to enable.
 
 > [!IMPORTANT]
 > **Speakers wired before v4.5.126** move three wires to the new pins:

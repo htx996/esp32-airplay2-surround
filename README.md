@@ -84,9 +84,10 @@ system.
 **Tuning the room**
 
 - 🌐 **English and Simplified Chinese** web interface: the language switch at
-  the bottom right of every page switches the whole UI, each browser
+  the top right of every page switches the whole UI, each browser
   remembering its choice (`?lang=zh` / `?lang=en` also work). A speaker's
-  **Pin Definitions** page shows the GPIOs of the firmware it runs.
+  **Pin Definitions** page shows the GPIOs of the firmware it runs and lets
+  you change them: saved on the speaker and applied after a restart.
 
 - 🎛️ **One page for all speakers**: role, level and delay of every speaker,
   and a live view of what each one plays. Each speaker keeps its own

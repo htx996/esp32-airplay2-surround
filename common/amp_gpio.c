@@ -4,6 +4,7 @@
  * logs. It ignores the I2S clock events. */
 
 #include "amp_backend.h"
+#include "pin_config.h"
 
 #include "sdkconfig.h"
 
@@ -31,14 +32,18 @@ static inline int amp_inactive_level(void) {
   return amp_active_level() ? 0 : 1;
 }
 
+/* The amplifier enable GPIO, from the Pin Definitions page or the
+ * menuconfig default. */
+static inline int amp_gpio(void) { return pin_config_get(PIN_AMP_ENABLE); }
+
 static void amp_set_output(bool active) {
-  gpio_set_level((gpio_num_t)CONFIG_AIRPLAY_AMP_GPIO,
+  gpio_set_level((gpio_num_t)amp_gpio(),
                  active ? amp_active_level() : amp_inactive_level());
 }
 
 static esp_err_t gpio_probe(void) {
   gpio_config_t io = {
-      .pin_bit_mask = 1ULL << CONFIG_AIRPLAY_AMP_GPIO,
+      .pin_bit_mask = 1ULL << amp_gpio(),
       .mode = GPIO_MODE_OUTPUT,
       .pull_up_en = GPIO_PULLUP_DISABLE,
       .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -54,17 +59,17 @@ static esp_err_t gpio_probe(void) {
 static void gpio_power_on(unsigned sessions) {
   amp_set_output(true);
   AP_LOGI(TAG, "Amplifier ON GPIO=%d active=%s sessions=%u",
-           CONFIG_AIRPLAY_AMP_GPIO,
+           amp_gpio(),
            amp_active_level() ? "HIGH" : "LOW", sessions);
 }
 
 static void gpio_power_off(void) {
   amp_set_output(false);
-  AP_LOGI(TAG, "Amplifier OFF GPIO=%d", CONFIG_AIRPLAY_AMP_GPIO);
+  AP_LOGI(TAG, "Amplifier OFF GPIO=%d", amp_gpio());
 }
 
 static void gpio_describe(char *buf, size_t len) {
-  snprintf(buf, len, "GPIO=%d active=%s", CONFIG_AIRPLAY_AMP_GPIO,
+  snprintf(buf, len, "GPIO=%d active=%s", amp_gpio(),
            amp_active_level() ? "HIGH" : "LOW");
 }
 

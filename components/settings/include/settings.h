@@ -106,3 +106,27 @@ esp_err_t settings_set_amp_pvdd_mv(int32_t mv);
  * nothing saved. */
 esp_err_t settings_get_latency_chirp_db(int32_t *db, int32_t fallback);
 esp_err_t settings_set_latency_chirp_db(int32_t db);
+
+/* GPIO map of the speaker, set on its Pin Definitions page. Every field is
+ * a GPIO number; -1 means "not used" for the optional pins (MCLK, and the
+ * sync pulse in builds that have it). The defaults are the menuconfig
+ * values (settings_default_pins). */
+typedef struct {
+  int8_t i2s_bclk;
+  int8_t i2s_lrck;
+  int8_t i2s_dout;
+  int8_t i2s_mclk;
+  int8_t amp_enable;
+  int8_t led;
+  int8_t latency_adc;
+  int8_t sync_pulse;
+} settings_pins_t;
+
+/* The compile-time (menuconfig) pins of this build. */
+void settings_default_pins(settings_pins_t *pins);
+/* The saved pins, or the defaults when nothing was saved (or the saved
+ * blob has the wrong size). Validation is left to pin_config. */
+esp_err_t settings_get_pins(settings_pins_t *pins);
+esp_err_t settings_set_pins(const settings_pins_t *pins);
+/* Forget the saved pins: the next start uses the defaults. */
+esp_err_t settings_clear_pins(void);

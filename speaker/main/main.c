@@ -8,6 +8,7 @@
 #include "spk_link.h"
 #include "log_stream.h"
 #include "led.h"
+#include "pin_config.h"
 #include "nvs_flash.h"
 #include "ptp_clock.h"
 #include "settings.h"
@@ -55,7 +56,6 @@ static void print_firmware_banner(void) {
 void app_main(void) {
   print_firmware_banner();
   log_memory_state("boot");
-  ESP_ERROR_CHECK(amp_control_init());
 
   esp_err_t e = nvs_flash_init();
   if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -64,6 +64,10 @@ void app_main(void) {
   }
   ESP_ERROR_CHECK(e);
   ESP_ERROR_CHECK(settings_init());
+  /* The GPIOs saved on the Pin Definitions page (or the menuconfig
+   * defaults): load them before any driver claims a pin. */
+  ESP_ERROR_CHECK(pin_config_init());
+  ESP_ERROR_CHECK(amp_control_init());
   amp_control_start();
   ESP_ERROR_CHECK(audio_eq_init());
   (void)audio_loudness_init();
@@ -96,7 +100,7 @@ void app_main(void) {
   /* A speaker is not an AirPlay receiver: no pairing keys, and the sender's
    * clock comes from the Streamer (spk_time.c), not from PTP packets. */
   ESP_ERROR_CHECK(ptp_clock_init_external());
-  led_init();
+  led_init_gpio(pin_config_get(PIN_LED));
 
   if (provisioning_only) {
     /* First-time setup needs Wi-Fi scan headroom, not a dormant 6 MiB audio

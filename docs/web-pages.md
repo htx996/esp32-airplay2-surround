@@ -8,7 +8,7 @@ page and on the speakers page changes them, and the browser remembers the
 choice.
 
 Every page is in **English** or **Simplified Chinese**: the switch at the
-bottom right of every page changes the language and the browser remembers
+top right of every page changes the language and the browser remembers
 it. `?lang=zh` or `?lang=en` in the address sets it once too. The Chinese
 texts are embedded in the firmware next to the English ones; nothing is
 downloaded and the pages work offline as before.
@@ -144,7 +144,7 @@ Streamer, so every browser shows them; otherwise in the browser.
 | **WiFi Network / Device Settings** | network, and the speaker's name shown on the Streamer's page |
 | **Output Latency** | delay of your hardware after the ESP (DAC, DSP), so all speakers stay in sync; *Measure* runs a wired loopback test, its chirp at the **Chirp level** (−24 dBFS by default, −40 to −12) |
 | **Amplifier** | only in a firmware built with the TAS5805M: which amplifier this speaker has, its state, level, BTL/PBTL and faults ([TAS5805M amplifier](tas5805m-amplifier.md#the-amplifier-card)) |
-| **Pin Definitions** | the GPIOs the running firmware was compiled for: I2S, amplifier enable, LED, latency loopback, optional buttons, and the pins to avoid; see `/pins` below |
+| **Pin Definitions** | the GPIOs the speaker runs with and a form to change them: I2S, amplifier enable, LED, latency loopback, optional pins, and the pins to avoid; see `/pins` below |
 | **Firmware Update / System** | OTA update of this speaker alone, board status, restart |
 | **Audio EQ / System Logs / WiFi Speedtest** | links to the pages below |
 
@@ -163,15 +163,25 @@ Streamer, so every browser shows them; otherwise in the browser.
 - **`/logs`**: live log of the board over WebSocket.
 - **`/speedtest`**: ping, download and upload between the browser and the
   board, to check Wi-Fi at the speaker's (or the Streamer's) position.
-- **`/pins`** (speakers): pin definitions. The page reads them from the
-  firmware itself (`/api/pins`), so it shows the pins of the build that is
-  running, not a fixed table: I2S BCLK / LRCK / DATA (and MCLK when enabled),
-  the amplifier enable and its active level, a TAS5805M's I2C and FAULT pins,
-  the WS2812 LED, the latency loopback ADC, an enabled sync pulse and the
-  playback buttons, followed by the pins the firmware or the module keeps
-  (flash/PSRAM, native USB, UART0, strapping pins). Change a pin in
-  `menuconfig` (the **I2S Playout**, **Amplifier Power Control** and
-  **RGB Audio/VU LED** menus) and build that speaker's firmware again.
+- **`/pins`** (speakers): pin definitions and configuration. The page reads
+  the running GPIOs from the firmware (`/api/pins`): I2S BCLK / LRCK / DATA
+  and MCLK, the amplifier enable and its active level, a TAS5805M's I2C and
+  FAULT pins, the WS2812 LED, the latency loopback ADC, an enabled sync pulse
+  and the playback buttons, followed by the pins the firmware or the module
+  keeps (flash/PSRAM, native USB, UART0, strapping pins). The GPIOs wired to
+  a driver in the firmware (I2S, amplifier enable, LED, latency loopback, an
+  enabled sync pulse) can be changed right there: **Save** stores the map in
+  NVS and the speaker restarts to apply it (**Restart Device** on the page, or
+  power-cycle). The page validates a value before it is saved: reserved
+  GPIOs (flash/PSRAM, USB, UART0, strapping pins, 22–25) and a GPIO used
+  twice are refused, and the latency loopback must be an ADC1 pin (1–10,
+  without GPIO 3). **Restore defaults** goes back to the menuconfig values.
+  A saved map that no longer passes (for example after a firmware update
+  that added a pin) is ignored at start-up: the build defaults are used.
+  The menuconfig values remain the defaults; **I2S Playout**, **Amplifier
+  Power Control** and **RGB Audio/VU LED** set them. Features compiled out in
+  `menuconfig` (TAS5805M, playback buttons, sync test pulse) are not shown,
+  so enabling one still needs `menuconfig` and a new build.
 
 **Security:** with a **Web UI admin password** set in `menuconfig`, firmware
 updates, restart, Wi-Fi and name changes, the latency test and changes on

@@ -1,6 +1,7 @@
 /* ADC loopback capture for the wired latency measurement (ESP32-S3).
  * Compiled only with CONFIG_AIRPLAY_LATENCY_CAL. Idle unless the web UI asks
  * for a measurement; allocates everything on start and frees it on finish. */
+#include "pin_config.h"
 #include "latency_cal.h"
 
 #include <string.h>
@@ -108,13 +109,14 @@ static void cap_free(void) {
 esp_err_t latency_cal_capture_start(void) {
   if (s_cap.running || s_cap.adc) return ESP_ERR_INVALID_STATE;
   memset(&s_cap, 0, sizeof(s_cap));
+  const int gpio = pin_config_get(PIN_LATENCY_ADC);
 
   adc_unit_t unit;
   adc_channel_t channel;
-  esp_err_t err = adc_continuous_io_to_channel(CONFIG_AIRPLAY_LATENCY_CAL_GPIO,
+  esp_err_t err = adc_continuous_io_to_channel(gpio,
                                                &unit, &channel);
   if (err != ESP_OK || unit != ADC_UNIT_1) {
-    ESP_LOGE(TAG, "GPIO%d is not an ADC1 pin", CONFIG_AIRPLAY_LATENCY_CAL_GPIO);
+    ESP_LOGE(TAG, "GPIO%d is not an ADC1 pin", gpio);
     return ESP_ERR_INVALID_ARG;
   }
 
@@ -185,8 +187,8 @@ esp_err_t latency_cal_capture_start(void) {
     cap_free();
     return ESP_ERR_NO_MEM;
   }
-  AP_LOGI(TAG, "loopback capture started on GPIO%d (%u Hz)",
-           CONFIG_AIRPLAY_LATENCY_CAL_GPIO, (unsigned)LATENCY_CAL_ADC_RATE_HZ);
+  AP_LOGI(TAG, "loopback capture started on GPIO%d (%u Hz)", gpio,
+           (unsigned)LATENCY_CAL_ADC_RATE_HZ);
   return ESP_OK;
 }
 

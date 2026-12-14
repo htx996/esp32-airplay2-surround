@@ -160,10 +160,14 @@ static void on_rtsp_event(rtsp_event_t event, void *user_data) {
     xTaskNotifyGive(s_task);
 }
 
-void led_init(void) {
+void led_init_gpio(int gpio) {
   if (s_init_called)
     return;
   s_init_called = true;
+  if (gpio < 0) {
+    ESP_LOGI(TAG, "LED disabled (no GPIO)");
+    return;
+  }
 
   const led_core_config_t cfg = {
       .brightness = CONFIG_RGB_AUDIO_LED_BRIGHTNESS,
@@ -182,7 +186,7 @@ void led_init(void) {
   }
 
   const led_strip_config_t strip_cfg = {
-      .strip_gpio_num = CONFIG_RGB_AUDIO_LED_GPIO,
+      .strip_gpio_num = gpio,
       .max_leds = 1,
       .led_model = LED_MODEL_WS2812,
       .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
@@ -196,8 +200,8 @@ void led_init(void) {
   };
   esp_err_t err = led_strip_new_rmt_device(&strip_cfg, &rmt_cfg, &s_strip);
   if (err != ESP_OK) {
-    ESP_LOGE(TAG, "LED set-up on GPIO %d failed: %s",
-             CONFIG_RGB_AUDIO_LED_GPIO, esp_err_to_name(err));
+    ESP_LOGE(TAG, "LED set-up on GPIO %d failed: %s", gpio,
+             esp_err_to_name(err));
     s_strip = NULL;
     return;
   }
@@ -230,13 +234,15 @@ void led_init(void) {
 
 #if defined(CONFIG_RGB_AUDIO_LED_PLAYING_VU)
   ESP_LOGI(TAG, "WS2812 LED on GPIO %d, brightness %d, level meter %d Hz",
-           CONFIG_RGB_AUDIO_LED_GPIO, CONFIG_RGB_AUDIO_LED_BRIGHTNESS,
+           gpio, CONFIG_RGB_AUDIO_LED_BRIGHTNESS,
            CONFIG_RGB_AUDIO_LED_UPDATE_HZ);
 #else
-  ESP_LOGI(TAG, "WS2812 LED on GPIO %d, brightness %d",
-           CONFIG_RGB_AUDIO_LED_GPIO, CONFIG_RGB_AUDIO_LED_BRIGHTNESS);
+  ESP_LOGI(TAG, "WS2812 LED on GPIO %d, brightness %d", gpio,
+           CONFIG_RGB_AUDIO_LED_BRIGHTNESS);
 #endif
 }
+
+void led_init(void) { led_init_gpio(CONFIG_RGB_AUDIO_LED_GPIO); }
 
 void led_audio_feed(const int32_t *pcm, size_t stereo_frames) {
   if (!atomic_load_explicit(&s_running, memory_order_relaxed))
@@ -247,6 +253,8 @@ void led_audio_feed(const int32_t *pcm, size_t stereo_frames) {
 #else /* !CONFIG_ENABLE_RGB_AUDIO_LED */
 
 void led_init(void) {}
+
+void led_init_gpio(int gpio) { (void)gpio; }
 
 void led_audio_feed(const int32_t *pcm, size_t stereo_frames) {
   (void)pcm;

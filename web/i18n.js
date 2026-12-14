@@ -158,6 +158,10 @@
     hit = applyRules(core);
     if (hit !== null) return hit;
     if (depth >= 2) return null;
+    /* A phrase that starts or ends the text first: its key may contain the
+     * separator ("Last calibration:") that the segment split would cut. */
+    hit = edgeTranslate(core, depth);
+    if (hit !== null) return hit;
     for (var i = 0; i < SEP.length; i++) {
       var sep = SEP[i];
       if (core.indexOf(sep) < 0) continue;
@@ -172,8 +176,6 @@
       }
       if (changed) return out.join(SEP_ZH[sep]);
     }
-    hit = edgeTranslate(core, depth);
-    if (hit !== null) return hit;
     return null;
   }
 
@@ -317,7 +319,7 @@
   /* ---- the English / Chinese switch ---- */
 
   var CSS = [
-    '.i18n-switch{position:fixed;right:12px;bottom:12px;z-index:2147483000;display:flex;gap:2px;',
+    '.i18n-switch{position:fixed;right:12px;top:12px;z-index:2147483000;display:flex;gap:2px;',
     'padding:2px;border-radius:999px;border:1px solid var(--line2,rgba(255,255,255,.16));',
     'background:rgba(10,10,11,.78);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);',
     'box-shadow:0 6px 18px rgba(0,0,0,.35);font:12px/1 -apple-system,system-ui,sans-serif}',
@@ -330,7 +332,11 @@
   function addSwitch() {
     if (document.querySelector('.i18n-switch')) return;
     var st = document.createElement('style');
-    st.textContent = CSS;
+    /* The log and speedtest pages have a link at the top right: leave room
+     * for the switch instead of covering it. */
+    st.textContent = CSS +
+        (PAGE === 'logs' ? 'body>header:first-of-type{padding-right:104px}' : '') +
+        (PAGE === 'speedtest' ? '@media(max-width:760px){header{padding-right:104px}}' : '');
     document.head.appendChild(st);
     var box = document.createElement('div');
     box.className = 'i18n-switch';
@@ -441,6 +447,7 @@ window.AIRPLAY_I18N_DATA = {
     "Connected": "已连接",
     "Crossover": "分频",
     "DC": "直流",
+    "Default": "默认",
     "Delay": "延迟",
     "Delete": "删除",
     "EQ off": "EQ 关",
@@ -485,6 +492,8 @@ window.AIRPLAY_I18N_DATA = {
     "Previous": "上一首",
     "Radio": "电台",
     "Reserved pins": "保留引脚",
+    "Restart Device": "重启设备",
+    "Restart the device?": "重启设备？",
     "Right": "右",
     "Save": "保存",
     "Sending…": "正在发送…",
@@ -591,7 +600,6 @@ window.AIRPLAY_I18N_DATA = {
     "Command sent.": "命令已发送。",
     "Configuration & Diagnostics": "配置与诊断",
     "Connect to WiFi": "连接 Wi-Fi",
-    "Default": "默认",
     "Delay of the hardware after the ESP (DAC, DSP). The ESP plays this much earlier so multiroom stays in sync. Typical: PCM5102A 0.45 ms; DSP with FIR = half the filter length.": "ESP 之后硬件的延迟（DAC、DSP）。ESP 会提前这么多播放，以保持多房间同步。典型值：PCM5102A 0.45 ms；带 FIR 的 DSP 为滤波器长度的一半。",
     "Device Name": "设备名称",
     "Device Settings": "设备设置",
@@ -652,8 +660,6 @@ window.AIRPLAY_I18N_DATA = {
     "Reset HomeKit": "重置 HomeKit",
     "Reset HomeKit pairing? Playback on all surround speakers will stop and the Streamer will restart. Wi-Fi, speaker assignments and audio settings will be kept.": "重置 HomeKit 配对？所有环绕音箱的播放都将停止，串流主机将重启。Wi-Fi、音箱分配和音频设置会保留。",
     "Resetting HomeKit...": "正在重置 HomeKit...",
-    "Restart Device": "重启设备",
-    "Restart the device?": "重启设备？",
     "Role, level and delay of each speaker that follows this Streamer.": "跟随此串流主机的每个音箱的角色、电平与延迟。",
     "Save Name": "保存名称",
     "Save PVDD": "保存 PVDD",
@@ -1480,13 +1486,16 @@ window.AIRPLAY_I18N_DATA = {
     ": I2S 5 / 6 / 4, amplifier enable 1, WS2812 LED 38 and the latency loopback 7. Every ESP32-S3 N16R8 speaker built from the same configuration uses the same pins.": "：I2S 5 / 6 / 4、功放使能 1、WS2812 LED 38、延迟回环 7。所有使用相同配置编译的 ESP32-S3 N16R8 音箱都使用相同的引脚。",
     "Amplifier enable / standby": "功放使能 / 待机",
     "Button to GND": "按键接 GND",
+    "Changes take effect after a restart.": "更改在重启后生效。",
     "Changing a pin": "更改引脚",
     "Chip": "芯片",
     "Could not read the pin definitions from the speaker.": "无法从音箱读取引脚定义。",
     "DAC/DSP line output through a capacitor and bias divider": "DAC/DSP 线路输出经电容和偏置分压",
     "Do not use these pins for an amplifier, a button or an LED. Flash and PSRAM pins are wired on the module, USB and UART0 are the board's ports, and holding a strapping pin low at reset can stop the board from booting.": "请勿将这些引脚用于功放、按键或 LED。Flash 和 PSRAM 引脚已在模组内部接好，USB 和 UART0 是开发板的接口，复位时将启动配置引脚拉低会导致开发板无法启动。",
+    "Enter a GPIO number.": "请输入 GPIO 编号。",
     "Fault output of the TAS5805M": "TAS5805M 的故障输出",
     "Function": "功能",
+    "GPIO assignments of this speaker's firmware. Change a pin here, save, and restart the speaker to apply it.": "此音箱固件的 GPIO 分配。可在此修改引脚，保存后重启音箱即可生效。",
     "GPIO assignments of this speaker's firmware. They come from menuconfig, so this page always shows the pins of the running build.": "此音箱固件的 GPIO 分配。它们来自 menuconfig，因此本页始终显示当前运行固件的引脚。",
     "I2C to the TAS5805M": "连接 TAS5805M 的 I2C",
     "I2S BCLK (bit clock)": "I2S BCLK（位时钟）",
@@ -1496,6 +1505,7 @@ window.AIRPLAY_I18N_DATA = {
     "I2S MCLK (master clock)": "I2S MCLK（主时钟）",
     "I2S output to the DAC or amplifier": "I2S 输出到 DAC 或功放",
     "Master clock for a DAC that needs one": "为需要主时钟的 DAC 提供主时钟",
+    "Master clock for a DAC that needs one (-1 = not used)": "需要主时钟的 DAC 使用（-1 = 不使用）",
     "Native USB": "原生 USB",
     "Next button": "下一首按键",
     "No pins configured": "未配置引脚",
@@ -1503,13 +1513,25 @@ window.AIRPLAY_I18N_DATA = {
     "Notes": "说明",
     "One pulse at every whole second of the sender's clock": "发送端时钟每整秒输出一个脉冲",
     "Output latency loopback (ADC)": "输出延迟回环（ADC）",
+    "Pin configuration": "引脚配置",
     "Play / pause button": "播放 / 暂停按键",
     "Previous button": "上一首按键",
+    "Restarting...": "正在重启…",
+    "Restore defaults": "恢复默认",
+    "Restore the default pins? They take effect after a restart.": "恢复默认引脚配置？重启后生效。",
+    "Restored the default pins. Restart the speaker to apply them.": "已恢复默认引脚。重启音箱后生效。",
+    "Restoring...": "正在恢复…",
+    "Save failed. Check the values and try again.": "保存失败。请检查数值后重试。",
+    "Saved. Restart the speaker to apply the new pins.": "已保存。重启音箱后新引脚生效。",
+    "Saving...": "保存中…",
     "Strapping pins": "启动配置引脚",
     "Sync test pulse": "同步测试脉冲",
+    "That GPIO cannot be used: it is reserved or does not exist on the ESP32-S3.": "该 GPIO 不可用：它已被保留，或在 ESP32-S3 上不存在。",
     "The defaults above are the wiring in": "上面的默认值即",
+    "The latency loopback must be ADC1 GPIO 1-10 (3 is reserved).": "延迟回环必须是 ADC1 的 GPIO 1–10（3 已保留）。",
     "The pins are": "这些引脚",
     "To change one, open": "要更改，请打开",
+    "Two functions cannot use the same GPIO.": "两个功能不能使用同一个 GPIO。",
     "UART0 console": "UART0 控制台",
     "Use": "用途",
     "Volume + button": "音量 + 按键",
@@ -1935,7 +1957,7 @@ window.AIRPLAY_I18N_BLOCKS = {
     ["#al-help", "用于双功放音箱：其输出的延迟和极性，使低音单元和高音单元在分频附近同相叠加。它按音箱当前播放状态（其 EQ、分频、极性和延迟开启）分别扫描高音单元、低音单元以及两者一起，每次 5.5 秒，从 20 Hz 到 20 kHz，不受上方测量设置影响（那些用于 EQ），并且只看它们的直达声，在房间反射之前。每个单元自身的频段说明其声音何时到达以及以何种极性播放；它们在分频处的相位给出两者之间的精确延迟。建议值会将较早的单元延迟相应时间（0 到 2 ms，步进 0.01 ms）并设置极性。在一个周期的十六分之一以内即已对齐：无需更改。它会经过检查：加入房间噪声后结果必须保持不变，而且在两者一起的扫频中每个单元必须与单独播放时相同。若不一致，测量不明确，不提出建议。请将麦克风放在座位上、耳高，并在扫描期间不要移动。在<b>应用并保存</b>之前不会改变。<b>一起测量两者</b>之后会说明已保存设置是否保持，依据每个单元声音的到达时间：更响的一次运行或麦克风偏移几厘米都不影响。"],
   ],
   pins: [
-    ["#pins-help", "<h2>更改引脚</h2>\n <p class='hint'>这些引脚<b>固化在固件中</b>。要更改，请在 <b>speaker</b> 文件夹中打开 <b>menuconfig</b>（例如 <b>I2S Playout</b> 用于 BCLK / LRCK / DATA，<b>Amplifier Power Control</b> 用于功放使能，<b>RGB Audio/VU LED</b> 用于 LED），然后编译音箱固件并烧录。使用其他引脚的音箱需要自己的固件，因此请在其自己的页面上更新。</p>\n <p class='hint'>上面的默认值即 <b>docs/hardware.md</b> 中的接线：I2S 5 / 6 / 4、功放使能 1、WS2812 LED 38、延迟回环 7。所有使用相同配置编译的 ESP32-S3 N16R8 音箱都使用相同的引脚。</p>\n <p class='hint'>I2S BCLK / LRCK / DATA 连接到 DAC 或 I2S 功放。功放使能引脚在播放音频时开启功放，在设定的延迟后关闭。回环输入通过一根导线测量 DAC 的输出延迟，WS2812 引脚驱动 RGB 状态 LED。</p>\n <div class='foot'><a class='btn' href='/eq'>音频 EQ</a><a class='btn' href='/'>设置</a></div>"]
+    ["#pins-help", "<h2>更改引脚</h2>\n<p class='hint'>这些引脚保存在音箱的 NVS 中，可在此修改：修改后按<b>保存</b>并重启音箱即可生效。<b>恢复默认</b>会回到本固件 menuconfig 中的值。错误的引脚可能导致音频、功放或 LED 停止工作：修改前请核对 <b>docs/hardware.md</b> 中的接线。</p>\n<p class='hint'>默认值：I2S 5 / 6 / 4，功放使能 1，WS2812 LED 38，延迟回环 7，MCLK 未使用（-1）。延迟回环必须是 ADC1 引脚（1–10；GPIO 3 为启动配置引脚），且一个 GPIO 只能用于一个功能。</p>\n<p class='hint'>功放使能、LED 和延迟回环已编译进本固件。在 menuconfig 中关闭的功能（TAS5805M I2C、播放按键、同步测试脉冲）不会显示在此；如需使用，请在 menuconfig 中启用并重新编译音箱固件。</p>\n<div class='foot'><a class='btn' href='/eq'>音频 EQ</a><a class='btn' href='/'>设置</a></div>"]
   ],
   speakers: [
     ["#help-speakers", "<b>立体声</b>仅在主音箱对和低音炮上播放；中置和环绕保持静音。5.1 和 5.1.2 会让每个声道只在对应的音箱上播放。Apple TV 会将 Dolby Atmos 和 7.1 作为 5.1.2 发送：环绕对收到环绕声道（7.1 的后置），顶置对收到高度声道（7.1 的侧置）；使用 5.1 时顶置对静音，Atmos 高度声道由环绕音箱播放。没有对应音箱的声道不会被听到。没有吸顶音箱时，请将顶置左/右放在听者旁边。<b>电平：</b>调低较响的音箱，0 dB 为最响。<b>延迟：</b>让其更晚播放；到听者的距离每多 1 m 约为 2.9 ms，因此请延迟较近的音箱。<b>分频：</b>立体声源时低音炮播放分频以下的混音（24 dB/oct），当<b>前置音箱</b>设为“在分频处高通”（默认）时，前置对会得到匹配的高通，因此分频以下的低音只来自低音炮，两者平坦叠加；“全频段”则保留前置的低音。5.1/5.1.2 会让每个声道全频段播放，LFE 直接播放。<b>极性：</b>当低音炮与前置在分频附近相互抵消时设为 180°。使用低音炮自身 EQ 的低通时，请将其移除，否则低音会被削减两次。<b>LFE 增益：</b>5.1/5.1.2 将其 LFE 声道降低 10 dB 混音，接收端再加回 10 dB；+10 dB 是标准值，立体声从不提升。限幅器可防止高音量时提升后的峰值削波。请用音乐设置低音炮电平，使其与其他音箱匹配。<b>EQ</b> 在每只音箱自己的页面上设置。音箱与串流主机在同一 Wi-Fi 上后会自动出现在此处。"],
