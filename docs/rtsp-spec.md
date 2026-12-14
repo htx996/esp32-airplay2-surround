@@ -319,8 +319,10 @@ engine gets: stream type, format, key, then
 
 - The sender's clock is selected again with realtime = (type is 96).
 - **type 96 (realtime)**: start realtime reception on a free UDP data and
-  control port pair, playout latency 11025 samples (0.25 s at 44.1 kHz), the
-  sender's control address (its IP and `controlPort`), playing on. Reply:
+  control port pair, playout latency `AIRPLAY_REALTIME_LATENCY_MS` (default
+  600 ms = 26460 samples at 44.1 kHz; it was 11025 samples / 0.25 s), the
+  sender's control address (its IP and `controlPort`), playing on. The
+  latency is receiver-side only and is not advertised to the sender. Reply:
   `streams` with `type` 96, `dataPort`, `controlPort`, `audioBufferSize` 0.
 - **type 103 (buffered)**: start buffered reception on a TCP port, playout
   latency 0, the sender's control address with port 0 (the engine got this

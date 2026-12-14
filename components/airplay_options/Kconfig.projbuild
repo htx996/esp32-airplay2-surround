@@ -760,6 +760,26 @@ menu "I2S Playout"
             the wired measurement saves the real value; this is only the
             default when nothing has been saved.
 
+    config AIRPLAY_REALTIME_LATENCY_MS
+        int "Realtime audio playout latency (milliseconds)"
+        default 600
+        range 250 2000
+        help
+            How far behind the sender's realtime anchor the speaker plays
+            realtime streams (type 96, ALAC; a Mac's Music app, system audio
+            or screen mirroring) and how much audio is therefore decoded and
+            queued before the I2S playout. It is the receiver's own jitter
+            buffer: the sender is not told this value and simply starts later.
+            250 ms was enough on a quiet link, but the realtime path has no
+            retransmission of packets that arrive late (they are still in
+            order, so no NACK is sent): a 300-460 ms delivery stall on the
+            Streamer-to-speaker Wi-Fi hop made the ALAC staging run dry and
+            inserted one 8 ms block of silence at a time (~0.3 s of lost
+            audio per stall). 600 ms covers those stalls; raise it if your
+            link is worse, lower it to 250 if lip sync with a mirrored screen
+            matters more than dropouts. Realtime only: buffered AAC/ALAC is
+            not affected.
+
     config AIRPLAY_LATENCY_CAL
         bool "Enable wired output-latency measurement (ADC loopback)"
         default y

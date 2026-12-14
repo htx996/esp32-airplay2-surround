@@ -81,10 +81,20 @@ OTA 只接受本项目对应角色的固件：Streamer 槽位不能放 Speaker �
   - 启动时若保存的配置失效（例如换固件后引脚不再适用），会自动回退到默认值；
   - TAS5805M、播放按键、同步脉冲等 menuconfig 中未编译的功能仍不在本页显示。
 - Speaker 设置页新增 **引脚定义** 入口。
+- **修复实时流（Mac 音乐 / 系统音频 / 屏幕镜像）播放中偶发“卡顿半秒”**：
+  实时 ALAC 的接收端播放延迟从 250 ms 增加到 **600 ms**（menuconfig 新选项
+  `AIRPLAY_REALTIME_LATENCY_MS`，范围 250–2000 ms）。诊断日志显示，这台
+  Streamer→音箱的 Wi-Fi 链路会偶发 300–460 ms 的 UDP 到达停顿（包按序到达，
+  所以不会发 NACK）；旧 250 ms 缓冲让 ALAC 暂存提前用尽，每次停顿会插入约
+  0.3 s 静音。600 ms 可覆盖这类抖动。AAC 缓冲流不受影响；代价是实时音频整体
+  延后约 350 ms（屏幕镜像时音画不同步会更明显，可在 menuconfig 调低）。
 - 其余功能与上游 v4.5.145 一致。
 
 > 本发布为修复版（同一版本号 v4.5.145，tag 仍为 `v4.5.145-zh.1`，资产已更新）：
-> 1) 修复“引脚定义”无法自定义配置；2) 中英文切换按钮移至页面右上角。
+> 1) 修复“引脚定义”无法自定义配置；2) 中英文切换按钮移至页面右上角；
+> 3) 实时流卡顿：播放延迟 250 ms → 600 ms。
+> **本次只更新了 Streamer 的 full / ota 两个资产，Speaker 资产未变**；如果你
+> 之前刷过诊断版音箱（`v4.5.145-zh.1-diag`），请刷回本目录的 Speaker OTA。
 
 ## 六、校验
 
@@ -96,8 +106,8 @@ shasum -a 256 -c SHA256SUMS.txt
 |---|---|
 | speaker_full.bin | `fe328dadfc1fd5bcae57bd2cedf374103fa79753077979456571b4d8eda7cdf3` |
 | speaker_ota.bin | `9bb7627752eeb2425a1894d28dc689372846d1681c87f9308133edb21311d3ac` |
-| streamer_full.bin | `87a57c38f29e8eebf94928574451f6f574100567e72727c7df781e63587557e7` |
-| streamer_ota.bin | `e49be0b5562638172ddc82c9088e2fd1236e4e22f53d6fd3fce7f83dc2f13e5e` |
+| streamer_full.bin | `11284e6b55339e17ac566baac349a57fbcefd2b24575956eae2402849b396e9f` |
+| streamer_ota.bin | `b4fd6dbbf35f8a11252f86bd56e82411ad515426b4726240259de2b2b504f20e` |
 
 应用镜像信息（`esptool image-info`）：
 Streamer `project name: airplay-streamer_v4.5.145`，Speaker

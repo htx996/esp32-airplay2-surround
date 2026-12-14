@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "sdkconfig.h"
+
 #include "airplay_identity.h"
 #include "amp_control.h"
 #include "ap2_fairplay.h"
@@ -28,7 +30,17 @@
 
 #define REPLY_BODY_MAX 4096
 #define REPLY_HEAD_MAX 1024
-#define REALTIME_LATENCY_SAMPLES 11025U
+/* Receiver-side lead of the realtime (type 96) playout: the receiver starts
+ * this much later than the sender's anchor and therefore buffers this much
+ * decoded audio. 250 ms (11025 samples at 44.1 kHz) left the ALAC staging
+ * dry whenever the Streamer-to-speaker Wi-Fi hop stalled for 300-460 ms:
+ * packets arrived late but in order (so no NACK), and the staging committed
+ * silence. Configurable; see AIRPLAY_REALTIME_LATENCY_MS in Kconfig. */
+#ifndef CONFIG_AIRPLAY_REALTIME_LATENCY_MS
+#define CONFIG_AIRPLAY_REALTIME_LATENCY_MS 600
+#endif
+#define REALTIME_LATENCY_SAMPLES                                              \
+  ((uint32_t)(((uint64_t)CONFIG_AIRPLAY_REALTIME_LATENCY_MS * 44100ULL + 500ULL) / 1000ULL))
 #define STREAM_KEYS_MAX 32
 #define DEVICE_NAME_MAX 128
 #define BODY_LOG_BYTES 64
