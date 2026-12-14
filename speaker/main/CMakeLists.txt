@@ -48,6 +48,6 @@ idf_component_register(
         ap2_core
 )
 
-airplay_embed_web_pages(index logs speedtest eq)
+airplay_embed_web_pages(index logs speedtest eq pins)
 airplay_link_ap2_core()
 airplay_link_web_server()

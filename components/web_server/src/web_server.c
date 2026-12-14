@@ -46,6 +46,8 @@ extern const uint8_t speedtest_html_start[] asm(
 extern const uint8_t speedtest_html_end[] asm("_binary_web_speedtest_html_end");
 extern const uint8_t theme_css_start[] asm("_binary_web_theme_css_start");
 extern const uint8_t theme_css_end[] asm("_binary_web_theme_css_end");
+extern const uint8_t i18n_js_start[] asm("_binary_web_i18n_js_start");
+extern const uint8_t i18n_js_end[] asm("_binary_web_i18n_js_end");
 
 #define WIFI_CONFIG_BODY_CAP 512
 #define DEVICE_NAME_BODY_CAP 256
@@ -89,6 +91,14 @@ static esp_err_t theme_css_get(httpd_req_t *req) {
   httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
   return httpd_resp_send(req, (const char *)theme_css_start,
                          (ssize_t)(theme_css_end - theme_css_start));
+}
+
+/* The English / Chinese translations every page loads (web/i18n.js). */
+static esp_err_t i18n_js_get(httpd_req_t *req) {
+  httpd_resp_set_type(req, "application/javascript; charset=utf-8");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-cache");
+  return httpd_resp_send(req, (const char *)i18n_js_start,
+                         (ssize_t)(i18n_js_end - i18n_js_start));
 }
 
 static esp_err_t favicon_get(httpd_req_t *req) {
@@ -397,6 +407,7 @@ static const httpd_uri_t SHARED_HANDLERS[] = {
     {.uri = "/logs", .method = HTTP_GET, .handler = logs_get},
     {.uri = "/speedtest", .method = HTTP_GET, .handler = speedtest_page_get},
     {.uri = "/theme.css", .method = HTTP_GET, .handler = theme_css_get},
+    {.uri = "/i18n.js", .method = HTTP_GET, .handler = i18n_js_get},
     {.uri = "/favicon.ico", .method = HTTP_GET, .handler = favicon_get},
     {.uri = "/api/system/info", .method = HTTP_GET, .handler = system_info_get},
     {.uri = "/api/wifi/scan", .method = HTTP_GET, .handler = wifi_scan_get},

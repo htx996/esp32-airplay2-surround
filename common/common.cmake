@@ -63,6 +63,10 @@ function(airplay_embed_web_pages)
     target_add_binary_data(${COMPONENT_LIB}
         "${AIRPLAY_COMMON_DIR}/../web/theme.css" BINARY
         RENAME_TO "web_theme_css")
+    # English / Chinese translations of every page (/i18n.js).
+    target_add_binary_data(${COMPONENT_LIB}
+        "${AIRPLAY_COMMON_DIR}/../web/i18n.js" BINARY
+        RENAME_TO "web_i18n_js")
 endfunction()
 
 # The web_server component calls the role pages (web_role_*), firmware_id(),

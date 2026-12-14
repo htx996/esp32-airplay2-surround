@@ -126,6 +126,11 @@ and the Streamer updates every speaker:
 | WS2812 RGB VU LED | 38 |
 | Sync test pulse | 3 |
 
+A speaker's web page has a **Pin Definitions** page (`http://<speaker-ip>/pins`)
+that shows the GPIOs of the firmware that is running, with the pins to avoid:
+after changing a pin in `menuconfig`, build and flash the speaker again and
+check it there.
+
 > [!IMPORTANT]
 > **Speakers wired before v4.5.126** move three wires to the new pins:
 > amplifier enable **21 → 1**, TAS5805M SCL **18 → 9**, FAULT **17 → 2**

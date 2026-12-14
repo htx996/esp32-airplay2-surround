@@ -23,3 +23,6 @@ ROADMAP_*.md
 tools/test_*.js
 tools/bench_usb_msc/
 dolby-test-tone/
+
+# Local translation work files
+.i18n-work/

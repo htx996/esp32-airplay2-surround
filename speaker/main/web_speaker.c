@@ -14,6 +14,7 @@
 #include "latency_cal.h"
 #include "sound_engine.h"
 #include "cJSON.h"
+#include "esp_app_desc.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
@@ -27,9 +28,127 @@ static const char *TAG = "web_speaker";
 
 extern const uint8_t web_eq_start[] asm("_binary_web_eq_html_start");
 extern const uint8_t web_eq_end[] asm("_binary_web_eq_html_end");
+extern const uint8_t web_pins_start[] asm("_binary_web_pins_html_start");
+extern const uint8_t web_pins_end[] asm("_binary_web_pins_html_end");
 
 static esp_err_t eq_page_handler(httpd_req_t *req) {
   return web_serve_page(req, web_eq_start, web_eq_end);
+}
+
+static esp_err_t pins_page_handler(httpd_req_t *req) {
+  return web_serve_page(req, web_pins_start, web_pins_end);
+}
+
+/* ---- Pin definitions ----
+ *
+ * The GPIOs this firmware is compiled for. All of them come from menuconfig
+ * (Components -> AirPlay Surround and I2S Playout), so the page always shows
+ * the pins of the running build. The page translates the names. */
+static void pin_add(cJSON *pins, const char *id, const char *name, int gpio,
+                    const char *note) {
+  cJSON *o = cJSON_CreateObject();
+  if (!o) return;
+  cJSON_AddStringToObject(o, "id", id);
+  cJSON_AddStringToObject(o, "name", name);
+  cJSON_AddNumberToObject(o, "gpio", gpio);
+  if (note && note[0]) cJSON_AddStringToObject(o, "note", note);
+  cJSON_AddItemToArray(pins, o);
+}
+
+static esp_err_t pins_get_handler(httpd_req_t *req) {
+  cJSON *r = cJSON_CreateObject();
+  cJSON_AddBoolToObject(r, "success", true);
+  cJSON_AddStringToObject(r, "chip", "ESP32-S3");
+
+  const esp_app_desc_t *app = esp_app_get_description();
+  char version[sizeof(app->version) + 1];
+  snprintf(version, sizeof(version), "%.*s",
+           (int)strnlen(app->version, sizeof(app->version)), app->version);
+  cJSON_AddStringToObject(r, "version", version);
+
+  cJSON *pins = cJSON_AddArrayToObject(r, "pins");
+  pin_add(pins, "i2s_bclk", "I2S BCLK (bit clock)", CONFIG_I2S_BCK_IO,
+          "I2S output to the DAC or amplifier");
+  pin_add(pins, "i2s_lrck", "I2S LRCK / WS (word clock)", CONFIG_I2S_WS_IO,
+          "I2S output to the DAC or amplifier");
+  pin_add(pins, "i2s_dout", "I2S DATA OUT", CONFIG_I2S_DO_IO,
+          "I2S output to the DAC or amplifier");
+#if defined(CONFIG_I2S_SCK_IO) && CONFIG_I2S_SCK_IO >= 0
+  pin_add(pins, "i2s_mclk", "I2S MCLK (master clock)", CONFIG_I2S_SCK_IO,
+          "Master clock for a DAC that needs one");
+#endif
+#if defined(CONFIG_AIRPLAY_AMP_CONTROL) && CONFIG_AIRPLAY_AMP_CONTROL
+#if defined(CONFIG_AIRPLAY_AMP_ACTIVE_HIGH) && CONFIG_AIRPLAY_AMP_ACTIVE_HIGH
+  pin_add(pins, "amp_enable", "Amplifier enable / standby", CONFIG_AIRPLAY_AMP_GPIO,
+          "Active HIGH");
+#else
+  pin_add(pins, "amp_enable", "Amplifier enable / standby", CONFIG_AIRPLAY_AMP_GPIO,
+          "Active LOW");
+#endif
+#endif
+#if defined(CONFIG_ENABLE_RGB_AUDIO_LED) && CONFIG_ENABLE_RGB_AUDIO_LED
+  pin_add(pins, "led", "WS2812 RGB LED data", CONFIG_RGB_AUDIO_LED_GPIO,
+          "WS2812 data input");
+#endif
+#if defined(CONFIG_AIRPLAY_LATENCY_CAL) && CONFIG_AIRPLAY_LATENCY_CAL
+  pin_add(pins, "latency_adc", "Output latency loopback (ADC)", CONFIG_AIRPLAY_LATENCY_CAL_GPIO,
+          "DAC/DSP line output through a capacitor and bias divider");
+#endif
+#if defined(CONFIG_AIRPLAY_SURROUND_SYNC_PULSE) && CONFIG_AIRPLAY_SURROUND_SYNC_PULSE
+  pin_add(pins, "sync_pulse", "Sync test pulse", CONFIG_AIRPLAY_SURROUND_SYNC_PULSE_GPIO,
+          "One pulse at every whole second of the sender's clock");
+#endif
+#if defined(CONFIG_SPK_AMP_TAS5805M) && CONFIG_SPK_AMP_TAS5805M
+  pin_add(pins, "tas_sda", "TAS5805M I2C SDA", CONFIG_SPK_TAS5805M_SDA_GPIO,
+          "I2C to the TAS5805M");
+  pin_add(pins, "tas_scl", "TAS5805M I2C SCL", CONFIG_SPK_TAS5805M_SCL_GPIO,
+          "I2C to the TAS5805M");
+#if defined(CONFIG_SPK_TAS5805M_FAULT_GPIO) && CONFIG_SPK_TAS5805M_FAULT_GPIO >= 0
+  pin_add(pins, "tas_fault", "TAS5805M ADR/FAULT", CONFIG_SPK_TAS5805M_FAULT_GPIO,
+          "Fault output of the TAS5805M");
+#endif
+#endif
+#if defined(CONFIG_AIRPLAY_HARDWARE_BUTTONS) && CONFIG_AIRPLAY_HARDWARE_BUTTONS
+#if defined(CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO) && CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO >= 0
+  pin_add(pins, "btn_play_pause", "Play / pause button", CONFIG_AIRPLAY_BUTTON_PLAY_PAUSE_GPIO,
+          "Button to GND");
+#endif
+#if defined(CONFIG_AIRPLAY_BUTTON_NEXT_GPIO) && CONFIG_AIRPLAY_BUTTON_NEXT_GPIO >= 0
+  pin_add(pins, "btn_next", "Next button", CONFIG_AIRPLAY_BUTTON_NEXT_GPIO,
+          "Button to GND");
+#endif
+#if defined(CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO) && CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO >= 0
+  pin_add(pins, "btn_previous", "Previous button", CONFIG_AIRPLAY_BUTTON_PREVIOUS_GPIO,
+          "Button to GND");
+#endif
+#if defined(CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO) && CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO >= 0
+  pin_add(pins, "btn_volume_down", "Volume - button", CONFIG_AIRPLAY_BUTTON_VOLUME_DOWN_GPIO,
+          "Button to GND");
+#endif
+#if defined(CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO) && CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO >= 0
+  pin_add(pins, "btn_volume_up", "Volume + button", CONFIG_AIRPLAY_BUTTON_VOLUME_UP_GPIO,
+          "Button to GND");
+#endif
+#endif
+
+  /* Pins the firmware itself uses or that the module does not bring out. */
+  cJSON *reserved = cJSON_AddArrayToObject(r, "reserved");
+  if (reserved) {
+    static const char *const names[] = {"Flash / PSRAM", "Native USB",
+                                        "UART0 console", "Strapping pins",
+                                        "Not available on ESP32-S3"};
+    static const char *const ranges[] = {"26-37", "19-20", "43 (TX), 44 (RX)",
+                                         "0, 3, 45, 46", "22-25"};
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+      cJSON *o = cJSON_CreateObject();
+      if (!o) continue;
+      cJSON_AddStringToObject(o, "name", names[i]);
+      cJSON_AddStringToObject(o, "pins", ranges[i]);
+      cJSON_AddItemToArray(reserved, o);
+    }
+  }
+  web_send_json(req, r);
+  return ESP_OK;
 }
 
 /* ---- Output latency (manual value + optional wired measurement) ---- */
@@ -567,6 +686,8 @@ void web_role_register(httpd_handle_t server) {
     ESP_ERROR_CHECK(httpd_register_uri_handler(server, &x));             \
   } while (0)
   REG("/eq", HTTP_GET, eq_page_handler);
+  REG("/pins", HTTP_GET, pins_page_handler);
+  REG("/api/pins", HTTP_GET, pins_get_handler);
   REG("/api/eq", HTTP_GET, eq_get_handler);
   REG("/api/eq", HTTP_POST, eq_post_handler);
   REG("/api/audio/mute", HTTP_POST, output_mute_post_handler);

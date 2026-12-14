@@ -83,6 +83,11 @@ system.
 
 **Tuning the room**
 
+- 🌐 **English and Simplified Chinese** web interface: the language switch at
+  the bottom right of every page switches the whole UI, each browser
+  remembering its choice (`?lang=zh` / `?lang=en` also work). A speaker's
+  **Pin Definitions** page shows the GPIOs of the firmware it runs.
+
 - 🎛️ **One page for all speakers**: role, level and delay of every speaker,
   and a live view of what each one plays. Each speaker keeps its own
   2 × 24-band parametric EQ, mono or **bi-amp** (woofer + tweeter through a
@@ -148,6 +153,13 @@ system.
 > ([16 MB flash](docs/install.md#16-mb-flash)); new features will need it. **If you buy
 > boards now, buy N16R8.** 8 MB boards build and update as before. The
 > ESP32-P4 Streamer has 16 MB anyway.
+
+## Releases (prebuilt firmware)
+
+[releases/](releases/) holds ready-to-flash **ESP32-S3 N16R8** builds of this
+fork: the **Streamer** and the **Speaker**, each as a **full-flash** `.bin`
+(USB, first time) and an **OTA** `.bin` (web update), with SHA-256 checksums
+and Chinese flashing notes ([v4.5.145](releases/v4.5.145/README.md)).
 
 ## Contents
 
